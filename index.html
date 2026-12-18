@@ -1,0 +1,409 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta name="theme-color" content="#08090c">
+  <meta name="description" content="Kelvin Share - Fast and simple file sharing">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kelvin Share">
+
+  <title>Kelvin Share</title>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <div class="app">
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">K</div>
+        <div>
+          <h1>KELVIN <span>SHARE</span></h1>
+          <p>Share without limits.</p>
+          <p id="firebaseStatus" style="font-size:11px;color:#999;margin-top:5px;">
+            ● Connecting to Kelvin Share...
+          </p>
+        </div>
+      </div>
+
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings">
+        <i data-lucide="settings"></i>
+      </button>
+    </header>
+
+    <main>
+
+      <!-- HOME -->
+      <section class="page active" id="homePage">
+
+        <div class="welcome">
+          <p class="eyebrow">YOUR FILE SHARING SPACE</p>
+          <h2>Move files.<br><span>Instantly.</span></h2>
+          <p class="subtext">Simple, fast and secure file sharing.</p>
+        </div>
+
+        <div class="transfer-actions">
+
+          <button class="action-card send-card" id="sendBtn">
+            <div class="action-icon">
+              <i data-lucide="send"></i>
+            </div>
+            <div>
+              <h3>Send</h3>
+              <p>Choose files to share</p>
+            </div>
+            <i data-lucide="arrow-up-right" class="arrow"></i>
+          </button>
+
+          <button class="action-card receive-card" id="receiveBtn">
+            <div class="action-icon">
+              <i data-lucide="download"></i>
+            </div>
+            <div>
+              <h3>Receive</h3>
+              <p>Get files from devices</p>
+            </div>
+            <i data-lucide="arrow-down-left" class="arrow"></i>
+          </button>
+
+        </div>
+
+        <div class="section-heading">
+          <h3>Explore files</h3>
+          <span>ON YOUR DEVICE</span>
+        </div>
+
+        <div class="category-grid">
+
+          <button class="category-card" data-filter="image">
+            <div class="category-icon purple">
+              <i data-lucide="image"></i>
+            </div>
+            <span>Photos</span>
+          </button>
+
+          <button class="category-card" data-filter="video">
+            <div class="category-icon pink">
+              <i data-lucide="video"></i>
+            </div>
+            <span>Videos</span>
+          </button>
+
+          <button class="category-card" data-filter="audio">
+            <div class="category-icon orange">
+              <i data-lucide="music"></i>
+            </div>
+            <span>Music</span>
+          </button>
+
+          <button class="category-card" data-filter="document">
+            <div class="category-icon green">
+              <i data-lucide="file-text"></i>
+            </div>
+            <span>Documents</span>
+          </button>
+
+        </div>
+
+        <div class="section-heading recent-heading">
+          <h3>Recent activity</h3>
+          <button class="text-btn" data-page="historyPage">See all</button>
+        </div>
+
+        <div id="recentActivity" class="activity-list">
+          <div class="empty-state">
+            <i data-lucide="clock"></i>
+            <p>No recent activity yet.</p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- FILES -->
+      <section class="page" id="filesPage">
+
+        <div class="page-heading">
+          <p class="eyebrow">FILE LIBRARY</p>
+          <h2>Your files</h2>
+          <p>Choose files stored on your phone.</p>
+        </div>
+
+        <button class="primary-btn full-btn" id="browseBtn">
+          <i data-lucide="plus"></i>
+          Select files
+        </button>
+
+        <div class="filter-tabs">
+          <button class="filter-tab active" data-filter="all">All</button>
+          <button class="filter-tab" data-filter="image">Photos</button>
+          <button class="filter-tab" data-filter="video">Videos</button>
+          <button class="filter-tab" data-filter="audio">Music</button>
+          <button class="filter-tab" data-filter="document">Docs</button>
+        </div>
+
+        <div class="file-summary" id="fileSummary">
+          No files selected
+        </div>
+
+        <div class="file-list" id="fileList">
+          <div class="empty-state">
+            <i data-lucide="folder-open"></i>
+            <p>Your selected files will appear here.</p>
+          </div>
+        </div>
+
+        <div class="selection-bar" id="selectionBar">
+          <div>
+            <strong id="selectedCount">0 files</strong>
+            <p id="selectedSize">0 B</p>
+          </div>
+
+          <button class="primary-btn" id="shareBtn">
+            <i data-lucide="share-2"></i>
+            Share
+          </button>
+        </div>
+
+      </section>
+
+      <!-- RECEIVE -->
+      <section class="page" id="receivePage">
+
+        <div class="page-heading">
+          <p class="eyebrow">INCOMING TRANSFERS</p>
+          <h2>Receive files</h2>
+          <p>Get files from another device.</p>
+        </div>
+
+        <div class="connection-card">
+
+          <div class="connection-animation">
+            <div class="connection-ring">
+              <i data-lucide="smartphone"></i>
+            </div>
+          </div>
+
+          <h3>Ready to receive?</h3>
+
+          <p>Your receiving feature will use a local device connection in the next development stage.</p>
+
+          <div class="status-pill">
+            <span class="status-dot"></span>
+            Waiting for connection setup
+          </div>
+
+        </div>
+
+        <div class="info-card">
+          <i data-lucide="info"></i>
+          <div>
+            <h4>How it works</h4>
+            <p>Connect two devices on the same local network. We'll add device discovery and incoming file transfers next.</p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- HISTORY -->
+      <section class="page" id="historyPage">
+
+        <div class="page-heading">
+          <p class="eyebrow">YOUR RECORDS</p>
+          <h2>Transfer history</h2>
+          <p>Keep track of your sharing activity.</p>
+        </div>
+
+        <div class="history-stats">
+
+          <div class="stat-card">
+            <span>Total shares</span>
+            <strong id="totalShares">0</strong>
+          </div>
+
+          <div class="stat-card">
+            <span>Files shared</span>
+            <strong id="totalFiles">0</strong>
+          </div>
+
+        </div>
+
+        <div class="section-heading">
+          <h3>Recent transfers</h3>
+          <button class="text-btn" id="clearHistoryBtn">Clear</button>
+        </div>
+
+        <div id="historyList" class="activity-list">
+          <div class="empty-state">
+            <i data-lucide="history"></i>
+            <p>No sharing history yet.</p>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="page" id="settingsPage">
+
+        <div class="page-heading">
+          <p class="eyebrow">PERSONALIZE</p>
+          <h2>Settings</h2>
+          <p>Kelvin Share preferences.</p>
+        </div>
+
+        <div class="settings-card">
+
+          <div class="settings-row">
+            <div class="settings-icon">
+              <i data-lucide="smartphone"></i>
+            </div>
+            <div>
+              <h4>Application</h4>
+              <p>Kelvin Share</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-icon">
+              <i data-lucide="palette"></i>
+            </div>
+            <div>
+              <h4>Appearance</h4>
+              <p>Premium black</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-icon">
+              <i data-lucide="shield-check"></i>
+            </div>
+            <div>
+              <h4>Privacy</h4>
+              <p>Files are selected by you.</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-icon">
+              <i data-lucide="info"></i>
+            </div>
+            <div>
+              <h4>Version</h4>
+              <p>1.0.0</p>
+            </div>
+          </div>
+
+        </div>
+
+        <p class="footer-note">
+          KELVIN SHARE © 2026<br>
+          Share without limits.
+        </p>
+
+      </section>
+
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+
+      <button class="nav-item active" data-page="homePage">
+        <i data-lucide="house"></i>
+        <span>Home</span>
+      </button>
+
+      <button class="nav-item" data-page="filesPage">
+        <i data-lucide="folder"></i>
+        <span>Files</span>
+      </button>
+
+      <button class="nav-item" data-page="receivePage">
+        <i data-lucide="download"></i>
+        <span>Receive</span>
+      </button>
+
+      <button class="nav-item" data-page="historyPage">
+        <i data-lucide="history"></i>
+        <span>History</span>
+      </button>
+
+    </nav>
+
+  </div>
+
+  <input type="file" id="fileInput" multiple hidden>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="script.js"></script>
+
+<!-- FIREBASE CONNECTION DIAGNOSTIC -->
+<script type="module">
+  import { connectKelvinShare } from "./firebase.js";
+
+  const status = document.getElementById("firebaseStatus");
+
+  status.textContent = "● NEW TEST PAGE";
+
+  const timeout = setTimeout(() => {
+    status.textContent = "● Firebase timed out. Check internet.";
+    status.style.color = "#ff5555";
+  }, 15000);
+
+  connectKelvinShare()
+    .then((user) => {
+      clearTimeout(timeout);
+      status.textContent = "● Connected! ID: " + user.uid.slice(0, 8);
+      status.style.color = "#35d07f";
+    })
+    .catch((error) => {
+      clearTimeout(timeout);
+      status.textContent = "● Error: " + error.code;
+      status.style.color = "#ff5555";
+      console.error(error);
+    });
+</script>
+  <script type="module">
+    import { connectKelvinShare } from "./firebase.js";
+
+    const status = document.getElementById("firebaseStatus");
+
+    connectKelvinShare()
+      .then(() => {
+        status.textContent = "● Firebase connected";
+        status.style.color = "#35d07f";
+        console.log("Kelvin Share Firebase is connected!");
+      })
+      .catch((error) => {
+        status.textContent = "● Firebase connection failed";
+        status.style.color = "#ff5555";
+        console.error("Firebase connection failed:", error);
+      });
+  </script>
+
+  <!-- OFFLINE APP REGISTRATION -->
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./service-worker.js")
+          .then(function () {
+            console.log("Kelvin Share offline support is ready.");
+          })
+          .catch(function (error) {
+            console.error("Offline registration failed:", error);
+          });
+      });
+    }
+  </script>
+
+</body>
+</html>
