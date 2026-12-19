@@ -207,7 +207,7 @@
           <i data-lucide="info"></i>
           <div>
             <h4>How it works</h4>
-            <p>Connect two devices on the same local network. We'll add device discovery and incoming file transfers next.</p>
+            <p>Connect two devices. Kelvin Share will use a secure peer-to-peer connection for file transfers.</p>
           </div>
         </div>
 
@@ -343,35 +343,16 @@
 
   <div class="toast" id="toast"></div>
 
+  <!-- ICONS -->
   <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- PEERJS CONNECTION LIBRARY -->
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+
+  <!-- MAIN APPLICATION -->
   <script src="script.js"></script>
 
-<!-- FIREBASE CONNECTION DIAGNOSTIC -->
-<script type="module">
-  import { connectKelvinShare } from "./firebase.js";
-
-  const status = document.getElementById("firebaseStatus");
-
-  status.textContent = "● NEW TEST PAGE";
-
-  const timeout = setTimeout(() => {
-    status.textContent = "● Firebase timed out. Check internet.";
-    status.style.color = "#ff5555";
-  }, 15000);
-
-  connectKelvinShare()
-    .then((user) => {
-      clearTimeout(timeout);
-      status.textContent = "● Connected! ID: " + user.uid.slice(0, 8);
-      status.style.color = "#35d07f";
-    })
-    .catch((error) => {
-      clearTimeout(timeout);
-      status.textContent = "● Error: " + error.code;
-      status.style.color = "#ff5555";
-      console.error(error);
-    });
-</script>
+  <!-- FIREBASE CONNECTION -->
   <script type="module">
     import { connectKelvinShare } from "./firebase.js";
 
@@ -381,7 +362,7 @@
       .then(() => {
         status.textContent = "● Firebase connected";
         status.style.color = "#35d07f";
-        console.log("Kelvin Share Firebase is connected!");
+        console.log("Kelvin Share Firebase connected.");
       })
       .catch((error) => {
         status.textContent = "● Firebase connection failed";

@@ -1,21 +1,29 @@
 
 "use strict";
 
-/* =================================
-   KELVIN SHARE - APPLICATION ENGINE
-================================= */
+/* =========================================
+   KELVIN SHARE - PEER TO PEER TRANSFER
+========================================= */
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 
 let selectedFiles = [];
 let activeFilter = "all";
 let historyRecords = [];
 
-const HISTORY_KEY = "kelvinShareHistory";
+let peer = null;
+let activeConnection = null;
+let receivingFiles = [];
+let receivingFile = null;
+let receiverReady = false;
 
-/* =================================
+const HISTORY_KEY = "kelvinShareHistory";
+const CHUNK_SIZE = 64 * 1024;
+const TRANSFER_TIMEOUT = 20000;
+
+/* =========================================
    INITIALIZATION
-================================= */
+========================================= */
 
 function initialize() {
   loadHistory();
@@ -23,23 +31,23 @@ function initialize() {
   setupFilePicker();
   setupFilters();
   setupActions();
+  buildReceiveInterface();
   renderAll();
 
-  if (window.lucide) {
-    lucide.createIcons();
-  }
+  if (window.lucide) lucide.createIcons();
 }
 
 document.addEventListener("DOMContentLoaded", initialize);
 
-/* =================================
+/* =========================================
    NOTIFICATIONS
-================================= */
+========================================= */
 
 let toastTimer;
 
 function showToast(message) {
   const toast = $("toast");
+  if (!toast) return;
 
   toast.textContent = message;
   toast.classList.add("show");
@@ -48,12 +56,12 @@ function showToast(message) {
 
   toastTimer = setTimeout(() => {
     toast.classList.remove("show");
-  }, 2600);
+  }, 3000);
 }
 
-/* =================================
+/* =========================================
    NAVIGATION
-================================= */
+========================================= */
 
 function navigate(pageId) {
   document.querySelectorAll(".page").forEach(page => {
@@ -65,7 +73,6 @@ function navigate(pageId) {
   });
 
   const page = $(pageId);
-
   if (!page) return;
 
   page.classList.add("active");
@@ -74,9 +81,7 @@ function navigate(pageId) {
     `.nav-item[data-page="${pageId}"]`
   );
 
-  if (navButton) {
-    navButton.classList.add("active");
-  }
+  if (navButton) navButton.classList.add("active");
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -103,18 +108,13 @@ function setupNavigation() {
   });
 }
 
-/* =================================
+/* =========================================
    FILE PICKER
-================================= */
+========================================= */
 
 function setupFilePicker() {
-  $("sendBtn").addEventListener("click", () => {
-    openFilePicker();
-  });
-
-  $("browseBtn").addEventListener("click", () => {
-    openFilePicker();
-  });
+  $("sendBtn").addEventListener("click", openFilePicker);
+  $("browseBtn").addEventListener("click", openFilePicker);
 
   $("fileInput").addEventListener("change", event => {
     const incoming = Array.from(event.target.files || []);
@@ -122,17 +122,16 @@ function setupFilePicker() {
     if (!incoming.length) return;
 
     incoming.forEach(file => {
-      const alreadyExists = selectedFiles.some(
-        item =>
-          item.name === file.name &&
-          item.size === file.size &&
-          item.lastModified === file.lastModified
+      const exists = selectedFiles.some(item =>
+        item.name === file.name &&
+        item.size === file.size &&
+        item.lastModified === file.lastModified
       );
 
-      if (!alreadyExists) {
+      if (!exists) {
         selectedFiles.push({
           id: createId(),
-          file: file,
+          file,
           selected: true
         });
       }
@@ -141,7 +140,6 @@ function setupFilePicker() {
     event.target.value = "";
 
     navigate("filesPage");
-
     renderAll();
 
     showToast(incoming.length + " file(s) added");
@@ -152,9 +150,9 @@ function openFilePicker() {
   $("fileInput").click();
 }
 
-/* =================================
+/* =========================================
    FILTERS
-================================= */
+========================================= */
 
 function setupFilters() {
   document.querySelectorAll(".filter-tab").forEach(button => {
@@ -184,9 +182,9 @@ function setFilter(filter) {
   renderFiles();
 }
 
-/* =================================
-   FILE CLASSIFICATION
-================================= */
+/* =========================================
+   FILE INFORMATION
+========================================= */
 
 function getFileCategory(file) {
   const type = file.type || "";
@@ -196,24 +194,19 @@ function getFileCategory(file) {
   if (type.startsWith("video/")) return "video";
   if (type.startsWith("audio/")) return "audio";
 
-  if (
-    /\.(jpg|jpeg|png|gif|webp|svg|bmp|heic)$/.test(name)
-  ) return "image";
+  if (/\.(jpg|jpeg|png|gif|webp|svg|bmp|heic)$/.test(name))
+    return "image";
 
-  if (
-    /\.(mp4|mov|mkv|avi|webm|3gp)$/.test(name)
-  ) return "video";
+  if (/\.(mp4|mov|mkv|avi|webm|3gp)$/.test(name))
+    return "video";
 
-  if (
-    /\.(mp3|wav|aac|ogg|m4a|flac)$/.test(name)
-  ) return "audio";
+  if (/\.(mp3|wav|aac|ogg|m4a|flac)$/.test(name))
+    return "audio";
 
   return "document";
 }
 
 function getFileIcon(file) {
-  const category = getFileCategory(file);
-
   const icons = {
     image: "image",
     video: "video",
@@ -221,12 +214,8 @@ function getFileIcon(file) {
     document: "file-text"
   };
 
-  return icons[category] || "file";
+  return icons[getFileCategory(file)] || "file";
 }
-
-/* =================================
-   FILE SIZE
-================================= */
 
 function formatSize(bytes) {
   if (!bytes || bytes < 0) return "0 B";
@@ -238,20 +227,15 @@ function formatSize(bytes) {
     units.length - 1
   );
 
-  const size = bytes / Math.pow(1024, index);
-
-  return size.toFixed(index === 0 ? 0 : 2) +
-    " " + units[index];
+  return (bytes / Math.pow(1024, index)).toFixed(
+    index === 0 ? 0 : 2
+  ) + " " + units[index];
 }
 
 function createId() {
   return Date.now().toString(36) +
     Math.random().toString(36).slice(2, 8);
 }
-
-/* =================================
-   SAFE HTML
-================================= */
 
 function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, character => {
@@ -267,17 +251,17 @@ function escapeHTML(value) {
   });
 }
 
-/* =================================
-   RENDER FILES
-================================= */
+/* =========================================
+   FILE DISPLAY
+========================================= */
 
 function renderFiles() {
   const container = $("fileList");
 
-  const visibleFiles = selectedFiles.filter(item => {
-    return activeFilter === "all" ||
-      getFileCategory(item.file) === activeFilter;
-  });
+  const visibleFiles = selectedFiles.filter(item =>
+    activeFilter === "all" ||
+    getFileCategory(item.file) === activeFilter
+  );
 
   const totalSize = selectedFiles.reduce(
     (total, item) => total + item.file.size,
@@ -303,32 +287,27 @@ function renderFiles() {
     return;
   }
 
-  container.innerHTML = visibleFiles.map(item => {
-    const file = item.file;
-
-    return `
-      <div class="file-item">
-        <div class="file-symbol">
-          <i data-lucide="${getFileIcon(file)}"></i>
-        </div>
-
-        <div class="file-info">
-          <h4>${escapeHTML(file.name)}</h4>
-          <p>${formatSize(file.size)} • ${
-            getFileCategory(file)
-          }</p>
-        </div>
-
-        <input
-          class="file-check"
-          type="checkbox"
-          data-id="${item.id}"
-          ${item.selected ? "checked" : ""}
-          aria-label="Select ${escapeHTML(file.name)}"
-        >
+  container.innerHTML = visibleFiles.map(item => `
+    <div class="file-item">
+      <div class="file-symbol">
+        <i data-lucide="${getFileIcon(item.file)}"></i>
       </div>
-    `;
-  }).join("");
+
+      <div class="file-info">
+        <h4>${escapeHTML(item.file.name)}</h4>
+        <p>${formatSize(item.file.size)} • ${
+          getFileCategory(item.file)
+        }</p>
+      </div>
+
+      <input
+        class="file-check"
+        type="checkbox"
+        data-id="${item.id}"
+        ${item.selected ? "checked" : ""}
+      >
+    </div>
+  `).join("");
 
   container.querySelectorAll(".file-check").forEach(check => {
     check.addEventListener("change", () => {
@@ -336,9 +315,7 @@ function renderFiles() {
         entry => entry.id === check.dataset.id
       );
 
-      if (item) {
-        item.selected = check.checked;
-      }
+      if (item) item.selected = check.checked;
 
       updateSelection();
     });
@@ -347,10 +324,6 @@ function renderFiles() {
   updateSelection();
   refreshIcons();
 }
-
-/* =================================
-   SELECTION MANAGEMENT
-================================= */
 
 function getSelectedFiles() {
   return selectedFiles.filter(item => item.selected);
@@ -375,96 +348,624 @@ function updateSelection() {
   );
 }
 
-/* =================================
-   SHARE FILES
-================================= */
+/* =========================================
+   RECEIVER INTERFACE
+========================================= */
 
-async function shareSelectedFiles() {
-  const selected = getSelectedFiles();
+function buildReceiveInterface() {
+  const page = $("receivePage");
 
-  if (!selected.length) {
-    showToast("Select at least one file.");
-    return;
-  }
+  page.innerHTML = `
+    <div class="page-heading">
+      <p class="eyebrow">INCOMING TRANSFERS</p>
+      <h2>Receive files</h2>
+      <p>Connect another device to receive files.</p>
+    </div>
 
-  const files = selected.map(item => item.file);
+    <div class="connection-card" style="padding:24px;text-align:center;">
 
-  const shareButton = $("shareBtn");
+      <div class="connection-animation">
+        <div class="connection-ring">
+          <i data-lucide="smartphone"></i>
+        </div>
+      </div>
 
-  shareButton.disabled = true;
+      <h3 id="receiverTitle">Ready to receive?</h3>
 
-  try {
-    if (
-      navigator.share &&
-      navigator.canShare &&
-      navigator.canShare({ files })
-    ) {
-      await navigator.share({
-        title: "Kelvin Share",
-        text: "Files shared using Kelvin Share.",
-        files: files
-      });
+      <p id="receiverMessage">
+        Generate a pairing ID to connect another phone.
+      </p>
 
-      saveHistory(selected);
+      <div id="receiverCode"
+        style="font-size:19px;font-weight:bold;letter-spacing:1px;
+        overflow-wrap:anywhere;margin:20px 0;color:#35d07f;">
+      </div>
 
-      showToast("Sharing completed successfully.");
-    } else {
-      downloadFiles(selected);
+      <button id="startReceiveBtn"
+        class="primary-btn full-btn"
+        style="margin-top:15px;">
+        Start receiving
+      </button>
 
-      saveHistory(selected);
+      <button id="copyReceiveBtn"
+        class="primary-btn full-btn"
+        style="margin-top:10px;display:none;">
+        Copy pairing ID
+      </button>
 
-      showToast("Files prepared for download.");
-    }
+      <div id="receiverProgress" style="margin-top:20px;"></div>
 
-  } catch (error) {
-    if (error.name === "AbortError") {
-      showToast("Sharing cancelled.");
-    } else {
-      console.error(error);
-      showToast("Unable to share these files.");
-    }
+    </div>
 
-  } finally {
-    shareButton.disabled = false;
-  }
+    <div class="info-card" style="margin-top:20px;">
+      <i data-lucide="shield-check"></i>
+      <div>
+        <h4>Private connection</h4>
+        <p>Only someone with your temporary pairing ID can attempt to connect.</p>
+      </div>
+    </div>
+  `;
+
+  $("startReceiveBtn").addEventListener("click", startReceiving);
+  $("copyReceiveBtn").addEventListener("click", copyReceiverId);
+
+  refreshIcons();
 }
 
-function downloadFiles(items) {
-  items.forEach((item, index) => {
-    setTimeout(() => {
-      const url = URL.createObjectURL(item.file);
+/* =========================================
+   PEER CONNECTION
+========================================= */
 
-      const link = document.createElement("a");
+function checkPeerSupport() {
+  if (!window.Peer) {
+    showToast("Connection library failed to load. Check internet.");
+    return false;
+  }
 
-      link.href = url;
-      link.download = item.file.name;
+  return true;
+}
 
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+function closePeer() {
+  receiverReady = false;
 
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 30000);
+  if (activeConnection) {
+    try {
+      activeConnection.close();
+    } catch (error) {
+      console.error(error);
+    }
+  }
 
-    }, index * 350);
+  if (peer) {
+    try {
+      peer.destroy();
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  activeConnection = null;
+  peer = null;
+}
+
+/* =========================================
+   START RECEIVING
+========================================= */
+
+function startReceiving() {
+  if (!checkPeerSupport()) return;
+
+  if (peer) closePeer();
+
+  $("receiverTitle").textContent = "Creating connection...";
+  $("receiverMessage").textContent = "Please wait while your pairing ID is generated.";
+  $("receiverCode").textContent = "";
+  $("startReceiveBtn").disabled = true;
+
+  peer = new Peer();
+
+  peer.on("open", id => {
+    receiverReady = true;
+
+    $("receiverTitle").textContent = "Ready to receive!";
+    $("receiverMessage").textContent =
+      "Enter this pairing ID on the sending phone.";
+
+    $("receiverCode").textContent = id;
+
+    $("startReceiveBtn").textContent = "Waiting for sender...";
+    $("copyReceiveBtn").style.display = "block";
+
+    showToast("Your receiving ID is ready.");
+  });
+
+  peer.on("connection", connection => {
+    if (activeConnection) {
+      connection.close();
+      return;
+    }
+
+    activeConnection = connection;
+
+    connection.on("open", () => {
+      $("receiverTitle").textContent = "Device connected";
+      $("receiverMessage").textContent =
+        "Waiting for incoming files...";
+      showToast("Sender connected!");
+    });
+
+    connection.on("data", handleIncomingData);
+
+    connection.on("close", () => {
+      activeConnection = null;
+
+      if (receiverReady) {
+        $("receiverTitle").textContent = "Ready to receive!";
+        $("receiverMessage").textContent =
+          "Connection closed. You can wait for another sender.";
+      }
+    });
+
+    connection.on("error", error => {
+      console.error(error);
+      showToast("Connection error.");
+    });
+  });
+
+  peer.on("error", error => {
+    console.error("Receiver PeerJS error:", error);
+
+    $("receiverTitle").textContent = "Connection problem";
+    $("receiverMessage").textContent = error.message || "Unable to create connection.";
+
+    $("startReceiveBtn").disabled = false;
+    $("startReceiveBtn").textContent = "Try again";
+
+    showToast("Unable to start receiving.");
   });
 }
 
-/* =================================
-   HISTORY STORAGE
-================================= */
+async function copyReceiverId() {
+  const id = $("receiverCode").textContent;
+
+  if (!id) return;
+
+  try {
+    await navigator.clipboard.writeText(id);
+    showToast("Pairing ID copied.");
+  } catch (error) {
+    showToast("Please copy the ID manually.");
+  }
+}
+
+/* =========================================
+   SENDER CONNECTION
+========================================= */
+
+function setupActions() {
+  $("shareBtn").addEventListener("click", openSendDialog);
+
+  $("receiveBtn").addEventListener("click", () => {
+    navigate("receivePage");
+  });
+
+  $("clearHistoryBtn").addEventListener("click", () => {
+    if (!historyRecords.length) {
+      showToast("History is already empty.");
+      return;
+    }
+
+    if (!confirm("Clear your transfer history?")) return;
+
+    historyRecords = [];
+    localStorage.removeItem(HISTORY_KEY);
+
+    renderHistory();
+    showToast("History cleared.");
+  });
+}
+
+function openSendDialog() {
+  const files = getSelectedFiles();
+
+  if (!files.length) {
+    showToast("Select at least one file first.");
+    return;
+  }
+
+  if (!checkPeerSupport()) return;
+
+  const existing = $("sendDialog");
+  if (existing) existing.remove();
+
+  const dialog = document.createElement("div");
+  dialog.id = "sendDialog";
+
+  dialog.style.cssText = `
+    position:fixed;
+    inset:0;
+    z-index:9999;
+    background:rgba(0,0,0,.88);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+  `;
+
+  dialog.innerHTML = `
+    <div style="
+      background:#15171d;
+      color:white;
+      width:100%;
+      max-width:420px;
+      border-radius:18px;
+      padding:24px;
+      border:1px solid #30333d;
+    ">
+
+      <h2 style="margin:0 0 10px;">Connect to receiver</h2>
+
+      <p style="color:#aaa;font-size:14px;">
+        Enter the pairing ID displayed on the receiving phone.
+      </p>
+
+      <input
+        id="receiverIdInput"
+        type="text"
+        autocomplete="off"
+        placeholder="Paste pairing ID here"
+        style="
+          width:100%;
+          box-sizing:border-box;
+          padding:15px;
+          border-radius:10px;
+          border:1px solid #444;
+          background:#090a0e;
+          color:white;
+          margin:15px 0;
+          font-size:15px;
+        "
+      >
+
+      <p id="sendStatus" style="color:#aaa;font-size:13px;"></p>
+
+      <div id="sendProgress" style="
+        width:100%;
+        height:7px;
+        background:#333;
+        border-radius:10px;
+        overflow:hidden;
+        margin:15px 0;
+        display:none;
+      ">
+        <div id="sendProgressBar" style="
+          width:0%;
+          height:100%;
+          background:#35d07f;
+        "></div>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:20px;">
+        <button id="cancelSendBtn" style="
+          flex:1;
+          padding:13px;
+          border:1px solid #444;
+          border-radius:10px;
+          background:#252832;
+          color:white;
+        ">Cancel</button>
+
+        <button id="connectSendBtn" style="
+          flex:1;
+          padding:13px;
+          border:0;
+          border-radius:10px;
+          background:#35d07f;
+          color:#07140c;
+          font-weight:bold;
+        ">Connect</button>
+      </div>
+
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  $("cancelSendBtn").addEventListener("click", () => {
+    closePeer();
+    dialog.remove();
+  });
+
+  $("connectSendBtn").addEventListener("click", connectToReceiver);
+
+  $("receiverIdInput").focus();
+}
+
+function connectToReceiver() {
+  const receiverId = $("receiverIdInput").value.trim();
+
+  if (!receiverId) {
+    showToast("Enter the receiver's pairing ID.");
+    return;
+  }
+
+  if (peer) closePeer();
+
+  $("connectSendBtn").disabled = true;
+  $("sendStatus").textContent = "Connecting to receiver...";
+
+  peer = new Peer();
+
+  peer.on("open", () => {
+    activeConnection = peer.connect(receiverId, {
+      reliable: true
+    });
+
+    activeConnection.on("open", async () => {
+      $("sendStatus").textContent = "Connected! Preparing files...";
+      showToast("Connected to receiver.");
+
+      try {
+        await sendSelectedFiles(activeConnection);
+      } catch (error) {
+        console.error(error);
+        $("sendStatus").textContent =
+          "Transfer failed: " + error.message;
+        showToast("Transfer failed.");
+      }
+    });
+
+    activeConnection.on("data", data => {
+      if (data && data.type === "ack") {
+        acknowledgeChunk();
+      }
+
+      if (data && data.type === "complete") {
+        $("sendStatus").textContent = "All files transferred!";
+      }
+    });
+
+    activeConnection.on("error", error => {
+      console.error(error);
+      $("sendStatus").textContent = "Connection error.";
+      $("connectSendBtn").disabled = false;
+    });
+
+    activeConnection.on("close", () => {
+      $("sendStatus").textContent = "Connection closed.";
+    });
+  });
+
+  peer.on("error", error => {
+    console.error(error);
+
+    $("sendStatus").textContent =
+      "Unable to connect. Check the pairing ID and internet.";
+
+    $("connectSendBtn").disabled = false;
+  });
+}
+
+/* =========================================
+   FILE TRANSFER - SENDER
+========================================= */
+
+let pendingAcknowledgement = null;
+
+function acknowledgeChunk() {
+  if (pendingAcknowledgement) {
+    clearTimeout(pendingAcknowledgement.timer);
+    pendingAcknowledgement.resolve();
+    pendingAcknowledgement = null;
+  }
+}
+
+function waitForAcknowledgement() {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingAcknowledgement = null;
+      reject(new Error("Receiver did not respond."));
+    }, TRANSFER_TIMEOUT);
+
+    pendingAcknowledgement = {
+      resolve,
+      reject,
+      timer
+    };
+  });
+}
+
+async function sendSelectedFiles(connection) {
+  const files = getSelectedFiles();
+
+  if (!files.length) {
+    throw new Error("No files selected.");
+  }
+
+  $("sendProgress").style.display = "block";
+
+  const totalBytes = files.reduce(
+    (sum, item) => sum + item.file.size,
+    0
+  );
+
+  let transferredBytes = 0;
+
+  for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+    const file = files[fileIndex].file;
+
+    connection.send({
+      type: "file-start",
+      name: file.name,
+      size: file.size,
+      mime: file.type || "application/octet-stream"
+    });
+
+    let offset = 0;
+
+    while (offset < file.size) {
+      if (!connection.open) {
+        throw new Error("Connection was lost.");
+      }
+
+      const end = Math.min(offset + CHUNK_SIZE, file.size);
+      const chunk = await file.slice(offset, end).arrayBuffer();
+
+      const acknowledgement = waitForAcknowledgement();
+
+      connection.send(chunk);
+
+      await acknowledgement;
+
+      offset = end;
+      transferredBytes += chunk.byteLength;
+
+      updateSendProgress(
+        transferredBytes,
+        totalBytes,
+        file.name
+      );
+    }
+
+    connection.send({ type: "file-end" });
+  }
+
+  connection.send({ type: "all-complete" });
+
+  $("sendStatus").textContent = "Transfer completed successfully!";
+  $("sendProgressBar").style.width = "100%";
+
+  saveHistory(files);
+
+  showToast("Files transferred successfully!");
+}
+
+function updateSendProgress(done, total, fileName) {
+  const percentage = total
+    ? Math.round(done / total * 100)
+    : 100;
+
+  $("sendProgressBar").style.width = percentage + "%";
+
+  $("sendStatus").textContent =
+    "Sending " + fileName + " • " +
+    percentage + "% • " +
+    formatSize(done) + " / " + formatSize(total);
+}
+
+/* =========================================
+   FILE TRANSFER - RECEIVER
+========================================= */
+
+function handleIncomingData(data) {
+  if (data && typeof data === "object" && data.type) {
+
+    if (data.type === "file-start") {
+      receivingFile = {
+        name: data.name,
+        size: data.size,
+        mime: data.mime,
+        chunks: [],
+        received: 0
+      };
+
+      $("receiverTitle").textContent = "Receiving file...";
+      $("receiverMessage").textContent =
+        "Receiving " + data.name;
+
+      $("receiverProgress").textContent =
+        "0% • " + formatSize(data.size);
+
+      return;
+    }
+
+    if (data.type === "file-end") {
+      finishReceivingFile();
+      return;
+    }
+
+    if (data.type === "all-complete") {
+      $("receiverTitle").textContent = "Transfer completed!";
+      $("receiverMessage").textContent =
+        "All incoming files have been received.";
+
+      showToast("All files received!");
+      return;
+    }
+  }
+
+  if (
+    receivingFile &&
+    (data instanceof ArrayBuffer || data instanceof Uint8Array)
+  ) {
+    const chunk = data instanceof ArrayBuffer
+      ? data
+      : data.buffer.slice(
+          data.byteOffset,
+          data.byteOffset + data.byteLength
+        );
+
+    receivingFile.chunks.push(chunk);
+    receivingFile.received += chunk.byteLength;
+
+    const percentage = receivingFile.size
+      ? Math.round(
+          receivingFile.received / receivingFile.size * 100
+        )
+      : 100;
+
+    $("receiverProgress").textContent =
+      percentage + "% • " +
+      formatSize(receivingFile.received) +
+      " / " + formatSize(receivingFile.size);
+
+    if (activeConnection && activeConnection.open) {
+      activeConnection.send({ type: "ack" });
+    }
+  }
+}
+
+function finishReceivingFile() {
+  if (!receivingFile) return;
+
+  const file = new Blob(receivingFile.chunks, {
+    type: receivingFile.mime
+  });
+
+  const url = URL.createObjectURL(file);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = receivingFile.name;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+  receivingFiles.push(receivingFile.name);
+
+  $("receiverProgress").textContent =
+    "Received: " + receivingFile.name;
+
+  receivingFile = null;
+
+  showToast("File received: " + receivingFiles[receivingFiles.length - 1]);
+}
+
+/* =========================================
+   HISTORY
+========================================= */
 
 function loadHistory() {
   try {
     const saved = localStorage.getItem(HISTORY_KEY);
-
     historyRecords = saved ? JSON.parse(saved) : [];
 
     if (!Array.isArray(historyRecords)) {
       historyRecords = [];
     }
-
   } catch (error) {
     historyRecords = [];
   }
@@ -480,11 +981,10 @@ function saveHistory(items) {
       0
     ),
     names: items.map(item => item.file.name),
-    method: "Share"
+    method: "Peer-to-peer"
   };
 
   historyRecords.unshift(record);
-
   historyRecords = historyRecords.slice(0, 100);
 
   try {
@@ -498,10 +998,6 @@ function saveHistory(items) {
 
   renderHistory();
 }
-
-/* =================================
-   HISTORY DISPLAY
-================================= */
 
 function formatDate(date) {
   const parsed = new Date(date);
@@ -549,8 +1045,9 @@ function renderHistory() {
       <div class="activity-symbol">
         <i data-lucide="share-2"></i>
       </div>
+
       <div class="activity-info">
-        <h4>${record.count} file(s) shared</h4>
+        <h4>${record.count} file(s) transferred</h4>
         <p>${escapeHTML(record.names.slice(0, 2).join(", "))}${
           record.names.length > 2 ? " and more" : ""
         }</p>
@@ -559,9 +1056,7 @@ function renderHistory() {
     </div>
   `;
 
-  container.innerHTML = historyRecords
-    .map(renderRecord)
-    .join("");
+  container.innerHTML = historyRecords.map(renderRecord).join("");
 
   recent.innerHTML = historyRecords
     .slice(0, 3)
@@ -571,45 +1066,9 @@ function renderHistory() {
   refreshIcons();
 }
 
-/* =================================
-   BUTTON ACTIONS
-================================= */
-
-function setupActions() {
-  $("shareBtn").addEventListener(
-    "click",
-    shareSelectedFiles
-  );
-
-  $("receiveBtn").addEventListener("click", () => {
-    navigate("receivePage");
-  });
-
-  $("clearHistoryBtn").addEventListener("click", () => {
-    if (!historyRecords.length) {
-      showToast("History is already empty.");
-      return;
-    }
-
-    const confirmed = confirm(
-      "Are you sure you want to clear your transfer history?"
-    );
-
-    if (!confirmed) return;
-
-    historyRecords = [];
-
-    localStorage.removeItem(HISTORY_KEY);
-
-    renderHistory();
-
-    showToast("History cleared.");
-  });
-}
-
-/* =================================
-   RENDER EVERYTHING
-================================= */
+/* =========================================
+   RENDER
+========================================= */
 
 function renderAll() {
   renderFiles();
@@ -617,10 +1076,6 @@ function renderAll() {
   updateSelection();
   refreshIcons();
 }
-
-/* =================================
-   ICON REFRESH
-================================= */
 
 function refreshIcons() {
   if (window.lucide) {
